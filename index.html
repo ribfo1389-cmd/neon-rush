@@ -1,0 +1,313 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEON RUSH</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #080b12;
+  color: #00e5ff;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  user-select: none;
+}
+
+h1 {
+  margin: 15px 0 5px;
+  letter-spacing: 3px;
+}
+
+#score {
+  font-size: 22px;
+  margin: 12px;
+  font-weight: bold;
+}
+
+#game {
+  position: relative;
+  width: min(94vw, 420px);
+  height: 62vh;
+  min-height: 390px;
+  max-height: 650px;
+  margin: auto;
+  overflow: hidden;
+  background: #292d35;
+  border-left: 5px solid #00e5ff;
+  border-right: 5px solid #00e5ff;
+}
+
+#road {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg,
+      transparent 32.5%, #ddd 33%, transparent 33.5%,
+      transparent 66%, #ddd 66.5%, transparent 67%),
+    repeating-linear-gradient(
+      to bottom, #393e48 0px, #393e48 45px,
+      #292d35 45px, #292d35 90px
+    );
+  background-size: 100% 100%, 100% 90px;
+}
+
+.car {
+  position: absolute;
+  width: 48px;
+  height: 82px;
+  border: 3px solid #10131a;
+  border-radius: 13px 13px 9px 9px;
+  z-index: 3;
+  box-shadow: 0 4px 12px #0009;
+}
+
+.car::before {
+  content: "";
+  position: absolute;
+  width: 27px;
+  height: 23px;
+  top: 13px;
+  left: 8px;
+  border-radius: 6px;
+  background: #b9e8f2;
+  border: 2px solid #18232d;
+}
+
+.car::after {
+  content: "";
+  position: absolute;
+  width: 28px;
+  height: 7px;
+  bottom: 8px;
+  left: 7px;
+  border-radius: 4px;
+  background: #222;
+}
+
+#player {
+  bottom: 18px;
+  left: calc(50% - 24px);
+  background: linear-gradient(90deg, #00a9c5, #00e5ff, #008da8);
+}
+
+.enemy {
+  background: linear-gradient(90deg, #a71919, #ff4545, #a71919);
+}
+
+#message {
+  position: absolute;
+  top: 40%;
+  width: 100%;
+  z-index: 5;
+  color: white;
+  font-size: 26px;
+  font-weight: bold;
+  text-shadow: 0 2px 8px black;
+  line-height: 1.5;
+}
+
+button {
+  background: #00e5ff;
+  color: #071018;
+  border: 0;
+  border-radius: 10px;
+  padding: 13px 22px;
+  margin: 8px;
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.controls button {
+  width: 110px;
+  font-size: 25px;
+}
+
+button:active {
+  transform: scale(.94);
+}
+
+#hint {
+  color: #aab4c3;
+  font-size: 13px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>NEON RUSH ⚡</h1>
+<div id="score">SCORE: 0</div>
+
+<div id="game">
+  <div id="road"></div>
+  <div id="message">READY TO RACE?<br>🏁</div>
+  <div id="player" class="car"></div>
+</div>
+
+<div class="controls">
+  <button onclick="move(-1)">⬅️</button>
+  <button onclick="move(1)">➡️</button>
+</div>
+
+<button onclick="startGame()">START RACE</button>
+<p id="hint">Swipe or use the buttons to steer.</p>
+
+<script>
+const game = document.getElementById("game");
+const player = document.getElementById("player");
+const scoreText = document.getElementById("score");
+const message = document.getElementById("message");
+const road = document.getElementById("road");
+
+let lane = 1;
+let score = 0;
+let enemies = [];
+let running = false;
+let lastTime = 0;
+let spawnTimer = 0;
+let speed = 220;
+let animationId = null;
+
+function placeCar(element, carLane, y) {
+  const laneWidth = game.clientWidth / 3;
+  element.style.left =
+    (laneWidth * carLane + laneWidth / 2 - 24) + "px";
+  element.style.top = y + "px";
+}
+
+function move(direction) {
+  if (!running) return;
+
+  lane = Math.max(0, Math.min(2, lane + direction));
+  placeCar(player, lane, game.clientHeight - 100);
+}
+
+function createEnemy() {
+  const enemy = document.createElement("div");
+  enemy.className = "car enemy";
+
+  const enemyLane = Math.floor(Math.random() * 3);
+  const y = -90;
+
+  game.appendChild(enemy);
+  placeCar(enemy, enemyLane, y);
+
+  enemies.push({
+    element: enemy,
+    lane: enemyLane,
+    y: y
+  });
+}
+
+function startGame() {
+  if (animationId) cancelAnimationFrame(animationId);
+
+  enemies.forEach(e => e.element.remove());
+  enemies = [];
+
+  lane = 1;
+  score = 0;
+  speed = 220;
+  spawnTimer = 0;
+  lastTime = 0;
+  running = true;
+
+  scoreText.textContent = "SCORE: 0";
+  message.style.display = "none";
+
+  placeCar(player, lane, game.clientHeight - 100);
+
+  animationId = requestAnimationFrame(update);
+}
+
+function update(timestamp) {
+  if (!running) return;
+
+  if (!lastTime) lastTime = timestamp;
+
+  const delta = Math.min((timestamp - lastTime) / 1000, 0.05);
+  lastTime = timestamp;
+
+  score += delta * 10;
+  speed = 220 + Math.min(score * 1.5, 250);
+
+  scoreText.textContent = "SCORE: " + Math.floor(score);
+
+  road.style.backgroundPosition =
+    `0 0, 0 ${timestamp * 0.15}px`;
+
+  spawnTimer += delta;
+
+  if (spawnTimer > 1.15) {
+    createEnemy();
+    spawnTimer = 0;
+  }
+
+  const playerRect = player.getBoundingClientRect();
+
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const enemy = enemies[i];
+
+    enemy.y += speed * delta;
+    enemy.element.style.top = enemy.y + "px";
+
+    const enemyRect = enemy.element.getBoundingClientRect();
+
+    const collision =
+      playerRect.left < enemyRect.right - 7 &&
+      playerRect.right > enemyRect.left + 7 &&
+      playerRect.top < enemyRect.bottom - 8 &&
+      playerRect.bottom > enemyRect.top + 8;
+
+    if (collision) {
+      gameOver();
+      return;
+    }
+
+    if (enemy.y > game.clientHeight) {
+      enemy.element.remove();
+      enemies.splice(i, 1);
+    }
+  }
+
+  animationId = requestAnimationFrame(update);
+}
+
+function gameOver() {
+  running = false;
+
+  message.innerHTML =
+    "RACE OVER! 🏁<br>SCORE: " + Math.floor(score);
+
+  message.style.display = "block";
+}
+
+document.addEventListener("keydown", event => {
+  if (event.key === "ArrowLeft") move(-1);
+  if (event.key === "ArrowRight") move(1);
+});
+
+let touchStartX = 0;
+
+game.addEventListener("touchstart", event => {
+  touchStartX = event.changedTouches[0].clientX;
+}, { passive: true });
+
+game.addEventListener("touchend", event => {
+  const difference =
+    event.changedTouches[0].clientX - touchStartX;
+
+  if (Math.abs(difference) > 25) {
+    move(difference > 0 ? 1 : -1);
+  }
+}, { passive: true });
+
+</script>
+</body>
+</html>
+
